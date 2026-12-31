@@ -40,6 +40,8 @@ The four centered, vertex-colored GLBs in `assets/models/reef/` are ready to use
 
 Coral and grass also grow on the submerged flanks of the pinnacles. Each kind has a **Reef growth** group. Patches Per Peak limits extra growth per pinnacle, Reef Band controls root height, and Reef Spacing controls the distance between roots in 3D. Slope Alignment ranges from upright (0) to perpendicular to the rock (1). Follow Contour turns the broad face of fans outward. Setting Patches Per Peak to zero keeps only the original floor distribution. The map stores the orientations once and the renderer reuses the existing four batches.
 
+The **Relief** group in the same resource shapes the sea floor between the summits: `ridge_height`, `ridge_size` (spacing), `gully_depth` and `dune_height`, all in ocean units. Set the three heights to 0 for the plain hills. Basins stay open water.
+
 Tune placement, scale, sway and absorption per kind in `resources/world/default_seabed.tres`. Mesh dimensions are measured at setup. Each kind uses one shared MultiMesh. Replacements should have one mesh surface, baked transforms and a vertically centered pivot. Keep vertex alpha at 1 for the instance sway phase.
 
 Run `godot --headless --path . res://tests/world/test_seabed.tscn` to check placement and swimming. Run `godot --path . res://tests/world/inspect_seabed.tscn` for 15 daylight views, including open water at (8, 8). The inspection scene pins noon so its sailing comparison works at night.
@@ -169,7 +171,7 @@ and a margin), rebuilt only when rotation, zoom, window size or registered regio
 | `scripts/game/boat_travel.gd`, `travel_system.gd` | The boat's journey: slow turns, speed, destination, arrival (pure) and the node that runs and saves it |
 | `scripts/ui/sea_chart.gd`, `sea_chart_panel.gd`, `scenes/ui/sea_chart_panel.tscn` | Live seabed chart with depth below mean sea level in ocean units (u). Dark blue marks deep water. Hover on the large chart to check a destination. Sizes: small in the boat panel, big in its own popup (click = destination, right click = anchor) |
 | `resources/world/default_seabed.tres` | Seed, period, relief and the four reef prop kinds. Basin Depth lowers terrain in deep water (default 1.25 ocean units, 0 for continuous reef). Sail to (8, 8) on the default map to see open water. |
-| `tests/world/test_seabed.gd/.tscn`, `inspect_seabed`, `inspect_chart` | Headless seabed + travel suite (67 checks); real-window reef views and chart widget checks |
+| `tests/world/test_seabed.gd/.tscn`, `inspect_seabed`, `inspect_chart` | Headless seabed + travel suite (68 checks); real-window reef views and chart widget checks |
 | `resources/game/default_fishing.tres` | Catch interval and respawn delay |
 | `tests/game/test_fishing.gd/.tscn` | Headless fishing suite (98 checks: hook, bite, reel, respawn from the edge, hold, deck slots, panel, saving) |
 | `tests/fish/test_phase5.gd/.tscn` | Headless Phase 5 suite (92 checks covering species, mesh, 120 s simulation invariants, determinism, selection) |

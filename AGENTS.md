@@ -100,7 +100,8 @@ cannot be done otherwise (battery status, tray, global hotkey). Windows 10/11 fi
   slow turns, brakes to stop at `arrival_radius`) run by `TravelSystem` (priority 5, before Boat 10, Seabed 12, fish 20); the
   `Seabed` slides the world past it. Forward = (-sin yaw, -cos yaw), north = -Z, world axes = ocean axes.
 - The world is a tileable height map (`SeabedMap`, period 32 units, 256 x 256) read by BOTH the terrain shader and
-  `height_at()` on the CPU; keep them on the same texels. Prop placement is deterministic from `SeabedSettings.world_seed`.
+  `height_at()` on the CPU; keep them on the same texels. Ridges, gullies and dunes are baked into it by `SeabedMap._add_relief()`
+  (`SeabedSettings` "Relief"; periodic noise, on worker threads because it is slow in GDScript). Prop placement is deterministic from `SeabedSettings.world_seed`.
 - The floor is one static grid lifted in the vertex shader (`world_offset` uniform wrapped to the period). Props are one MultiMesh
   per `SeabedPropKind`, rewritten each frame while the boat moves; they grow from nothing near the walls (`FADE_RADII`) so nothing
   pokes out of the cube (the passthrough polygon would clip it). `tests/world/test_seabed` checks that.

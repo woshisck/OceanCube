@@ -19,4 +19,14 @@ extends Resource
 ## Terrain feature size in ocean units (the wavelength of the biggest hills).
 @export_range(1.0, 16.0, 0.5) var feature_size: float = 5.0
 @export_range(1, 5, 1) var octaves: int = 3
+@export_group("Relief")
+## Rocky ridges: how far a crest can rise above the sand (ocean units). Zero restores the plain hills.
+@export_range(0.0, 1.5, 0.05) var ridge_height: float = 0.85
+## Distance between neighbouring ridges (ocean units); below the cube width so every view has some.
+@export_range(1.5, 8.0, 0.1) var ridge_size: float = 3.2
+## Gullies: how far the ground sinks between the ridges (ocean units). Stays above [member height_low].
+@export_range(0.0, 1.0, 0.05) var gully_depth: float = 0.4
+## Small sand dunes on open ground (ocean units).
+@export_range(0.0, 0.2, 0.01) var dune_height: float = 0.06
+@export_group("")
 @export var props: Array[SeabedPropKind] = []

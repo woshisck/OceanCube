@@ -76,6 +76,26 @@ func _test_map() -> void:
 	_check(map.height_at(Vector2.ZERO) > OceanBounds.FLOOR_HEIGHT, "the starting reef remains visible")
 	_check(high - low > 0.4, "the seabed has real relief (%.2f units between the lowest and the highest point)" % (high - low))
 
+	# Every cube-sized view over the shelf must show relief, not only the world as a whole.
+	var views := 0
+	var flat_views := 0
+	for vz: int in 8:
+		for vx: int in 8:
+			var view_center := Vector2(vx, vz) * settings.period / 8.0
+			var view_low := INF
+			var view_high := -INF
+			for z: int in range(-8, 9):
+				for x: int in range(-8, 9):
+					var h := map.height_at(view_center + Vector2(x, z) * 0.25)
+					view_low = minf(view_low, h)
+					view_high = maxf(view_high, h)
+			if view_low < settings.height_low - 0.01:
+				continue
+			views += 1
+			if view_high - view_low < 0.45:
+				flat_views += 1
+	_check(views > 10 and flat_views == 0, "no cube-sized view of the shelf is flat (%d of %d)" % [flat_views, views])
+
 	var period := settings.period
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -104,6 +124,7 @@ func _test_map() -> void:
 	var on_ground := true
 	var in_band := true
 	var aligned := true
+	var worst_axis := 0.0
 	var raised_kinds := {}
 	for i: int in map.get_prop_count():
 		var kind := settings.props[map.prop_kind[i]]
@@ -114,8 +135,9 @@ func _test_map() -> void:
 		var axis := map.prop_basis[i].y
 		if raised and map.prop_ground[i] > 0.0:
 			raised_kinds[kind.shape] = true
-		var expected_axis := map.growth_axis(map.prop_position[i], kind.slope_alignment) if raised else Vector3.UP
-		aligned = aligned and axis.is_equal_approx(expected_axis) and axis.is_equal_approx(again.prop_basis[i].y)
+		var expected_axis := map.growth_axis(map.prop_position[i], kind.slope_alignment)
+		worst_axis = maxf(worst_axis, axis.distance_to(expected_axis))
+		aligned = aligned and axis.is_equal_approx(again.prop_basis[i].y)
 		for j: int in range(i + 1, map.get_prop_count()):
 			var delta := map.wrap_delta(map.prop_position[i] - map.prop_position[j])
 			var dy := map.prop_ground[i] - map.prop_ground[j] if j >= map.floor_prop_count else 0.0
@@ -124,7 +146,8 @@ func _test_map() -> void:
 	_check(spaced, "floor props keep horizontal spacing and reef roots keep 3D spacing")
 	_check(on_ground, "every root touches the sampled terrain")
 	_check(in_band, "all props respect their floor or reef height bands")
-	_check(aligned, "growth follows the slope consistently for the same seed")
+	# Quaternion(from, to) returns identity for nearly parallel vectors (up to ~0.005 rad).
+	_check(aligned and worst_axis < 0.006, "growth follows the slope consistently for the same seed (worst axis error %.4f)" % worst_axis)
 	_check(raised_kinds.has(SeabedPropKind.Shape.CORAL) and raised_kinds.has(SeabedPropKind.Shape.KELP), "coral and grass reach the upper half of the cube (%d reef patches)" % (map.get_prop_count() - map.floor_prop_count))
 
 	var out_index := PackedInt32Array()

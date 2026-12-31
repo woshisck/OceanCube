@@ -23,7 +23,7 @@ color = Color(0.486, 0.498, 0.549, 1)
 count_per_period = 192
 scale_range = Vector2(0.8, 1.35)
 spacing = 0.9
-height_band = Vector2(-1.95, -1.25)
+height_band = Vector2(-1.95, -0.5)
 sink = 0.14
 is_point_of_interest = true
 
@@ -43,7 +43,7 @@ color = Color(1, 0.42, 0.42, 1)
 count_per_period = 208
 scale_range = Vector2(0.84, 1.35)
 spacing = 0.7
-height_band = Vector2(-1.8, -1.2)
+height_band = Vector2(-1.8, -0.5)
 sink = 0.1
 is_point_of_interest = true
 
@@ -62,7 +62,7 @@ color = Color(0.11, 0.91, 0.72, 1)
 count_per_period = 176
 scale_range = Vector2(0.88, 1.26)
 spacing = 0.6
-height_band = Vector2(-1.85, -1.2)
+height_band = Vector2(-1.85, -0.5)
 sink = 0.1
 is_point_of_interest = true
 
@@ -81,7 +81,7 @@ color = Color(0.25, 0.62, 0.31, 1)
 count_per_period = 440
 scale_range = Vector2(0.6, 1.4)
 spacing = 0.45
-height_band = Vector2(-1.95, -1.4)
+height_band = Vector2(-1.95, -1.0)
 sink = 0.05
 sway = 0.07
 

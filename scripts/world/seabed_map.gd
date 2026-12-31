@@ -44,6 +44,7 @@ func build(new_settings: SeabedSettings) -> void:
 	settings = new_settings
 	size = settings.texture_size
 	_build_heights()
+	_add_relief()
 	for peak: Vector4 in settings.pinnacles:
 		_raise_reef(peak)
 	_place_props()
@@ -178,6 +179,74 @@ func _build_heights() -> void:
 		heights[i] = reef - settings.basin_depth * smoothstep(0.35, 0.85, basin)
 
 
+## Ridges, gullies and dunes on top of the broad hills. Everything is periodic, so the map still wraps.
+## Rows are independent, so they run on the worker threads; the result does not depend on their order.
+func _add_relief() -> void:
+	var cells := maxi(2, roundi(settings.period / settings.ridge_size))
+	var tables: Array[PackedFloat32Array] = []
+	for channel: int in 7:
+		tables.append(_noise_table(cells * 4 if channel == 4 else cells, 11 + channel))
+	var rows: Array[PackedFloat32Array] = []
+	rows.resize(size)
+	# Each task replaces only its own element; `heights` is read-only until all have finished.
+	var task := WorkerThreadPool.add_group_task(
+		func(y: int) -> void: rows[y] = _relief_row(y, cells, tables), size, -1, true, "Seabed relief")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	var result := PackedFloat32Array()
+	for row: PackedFloat32Array in rows:
+		result.append_array(row)
+	heights = result
+
+
+func _relief_row(y: int, cells: int, tables: Array[PackedFloat32Array]) -> PackedFloat32Array:
+	var row := heights.slice(y * size, (y + 1) * size)
+	var dune_cycles := TAU * roundf(settings.period / 1.1)
+	for x: int in size:
+		var base := row[x]
+		# Fade out over the basins: they stay open water.
+		var shelf := smoothstep(settings.height_low - 0.3, settings.height_low, base)
+		if shelf <= 0.0:
+			continue
+		var uv := (Vector2(x, y) + Vector2.ONE * 0.5) / size
+		# Bend the lines so that crests wander instead of following the lattice.
+		var bend := Vector2(_noise(uv, cells, tables[0]), _noise(uv, cells, tables[1])) * 0.35 / cells
+		var line := 1.0 - absf(_noise(uv + bend, cells, tables[2])) * 2.2
+		# Ridges come and go along their length: isolated outcrops, saddles and open sand.
+		var strength := smoothstep(-0.35, 0.45, _noise(uv, cells, tables[3]))
+		var ridge := smoothstep(0.0, 1.0, line) * strength
+		ridge *= 1.0 + 0.25 * _noise(uv, cells * 4, tables[4])
+		var gully := smoothstep(0.1, 0.7, _noise(uv + bend, cells, tables[5])) * (1.0 - ridge)
+		var dune := sin(dune_cycles * (uv.x + uv.y) + 2.5 * _noise(uv, cells, tables[6])) * (1.0 - clampf(ridge * 2.0, 0.0, 1.0))
+		var lifted := base + ridge * settings.ridge_height + dune * settings.dune_height - gully * settings.gully_depth
+		row[x] = lerpf(base, maxf(lifted, settings.height_low), shelf)
+	return row
+
+
+func _noise_table(cells: int, channel: int) -> PackedFloat32Array:
+	var table := PackedFloat32Array()
+	table.resize(cells * cells)
+	for y: int in cells:
+		for x: int in cells:
+			table[y * cells + x] = _lattice(x, y, channel)
+	return table
+
+
+## Smooth periodic value noise in [-1, 1] from a table of [param cells] x [param cells] lattice values.
+func _noise(uv: Vector2, cells: int, table: PackedFloat32Array) -> float:
+	var p := uv * cells
+	var x := floori(p.x)
+	var y := floori(p.y)
+	var fx := smoothstep(0.0, 1.0, p.x - x)
+	var fy := smoothstep(0.0, 1.0, p.y - y)
+	var x0 := posmod(x, cells)
+	var x1 := (x0 + 1) % cells
+	var row0 := posmod(y, cells) * cells
+	var row1 := posmod(y + 1, cells) * cells
+	return lerpf(
+		lerpf(table[row0 + x0], table[row0 + x1], fx),
+		lerpf(table[row1 + x0], table[row1 + x1], fx), fy)
+
+
 ## Stamp just the texels around each summit. Wrap at both map seams.
 func _raise_reef(peak: Vector4) -> void:
 	if peak.z <= 0.0:
@@ -243,7 +312,7 @@ func _place_props() -> void:
 				continue
 			if not _has_room(candidate, kind.spacing):
 				continue
-			_add_prop(kind_index, candidate, ground, Vector3.UP, kind.spacing, kind.scale_range, rng)
+			_add_prop(kind_index, candidate, ground, growth_axis(candidate, kind.slope_alignment), kind.spacing, kind.scale_range, rng)
 			placed += 1
 
 	floor_prop_count = get_prop_count()
