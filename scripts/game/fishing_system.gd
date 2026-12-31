@@ -29,8 +29,6 @@ func setup(fish: FishManager, boat: Boat) -> void:
 	_boat = boat
 	if settings == null:
 		settings = load(DEFAULT_SETTINGS_PATH) as FishingSettings
-	# After FishManager (priority 20) stepped the fish this frame.
-	process_priority = 30
 
 	var fish_simulation := fish.get_simulation()
 	fish_simulation.catch_completed.connect(_on_catch_completed)

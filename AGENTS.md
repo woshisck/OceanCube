@@ -33,7 +33,7 @@ cannot be done otherwise (battery status, tray, global hotkey). Windows 10/11 fi
 6. One shared simulation clock and one shared wave configuration for the GPU surface, side walls and CPU boat buoyancy.
 7. Generate water topology once; animate in shaders.
 8. Prefer Resource-based configuration over hard-coded production parameters.
-9. `main.gd` is the only composition root; systems receive dependencies through `setup()`.
+9. Wire systems and set frame order in `main.gd`. Phase 1 runs `tests/architecture/check_boundaries.gd`.
 
 ## Water Rendering Rules
 
@@ -86,18 +86,15 @@ cannot be done otherwise (battery status, tray, global hotkey). Windows 10/11 fi
   New species are `FishSpecies` resources; nothing species-specific is hard-coded in code or shader.
 - Fish are drawn with one `MultiMeshInstance3D` per species and the shared underwater pipeline
   (`shade_underwater_object_scaled`, absorption reduced so small fish stay readable).
-- Seabed and obstacles come from a `SeaEnvironment` (`get_terrain_height`, `get_obstacles`, `get_points_of_interest`;
-  in the game it is `Seabed`, the old `UnderwaterTestProps` is hidden); when the scenery scrolls (`is_scrolling()`) `FishManager`
-  re-reads the packed obstacles every frame. `FishSimulation.shift_scenery(shift, delta)` (call it EVERY frame, zero shift at anchor)
-  carries all swimming fish with the scenery (the water stands still, the boat moves); the walls the scenery flows toward open, fish
-  shrink and leave there and re-enter through the opposite wall (`recycled_count`). The BITING fish are not carried.
+- Each school tracks the shared `FishHabitat` from its own spawn position. Swimmers drift with the scenery and
+  return through the opposite wall. A biting fish stays with the hook.
 - Steering first, hard clamp last: tests require zero `hard_corrections`.
 - MultiMesh contents cannot be read back headless; check uploads in `inspect_fish.tscn`.
 
 ## World and Travel Rules (procedural seabed)
 
 - The boat NEVER leaves the middle of the cube. Travel is a pure `BoatTravel` (world position, heading, speed, destination;
-  slow turns, brakes to stop at `arrival_radius`) run by `TravelSystem` (priority 5, before Boat 10, Seabed 12, fish 20); the
+  slow turns, brakes to stop at `arrival_radius`) run by `TravelSystem`. The
   `Seabed` slides the world past it. Forward = (-sin yaw, -cos yaw), north = -Z, world axes = ocean axes.
 - The world is a tileable height map (`SeabedMap`, period 32 units, 256 x 256) read by BOTH the terrain shader and
   `height_at()` on the CPU; keep them on the same texels. Prop placement is deterministic from `SeabedSettings.world_seed`.

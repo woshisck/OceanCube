@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Real-window GPU checks for Phase 2 (NOT headless; opens a window for ~20 s).
 ##
 ##   godot --path . res://tests/ocean/inspect_ocean_gpu.tscn -- --out=C:/some/dir
@@ -34,15 +34,12 @@ func _run() -> void:
 	if not output_dir.ends_with("/"):
 		output_dir += "/"
 
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
 	SettingsManager.set_value("debug", "overlay_visible", false)
 
 	print("--- renderer: %s / %s ---" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_current_rendering_driver_name()])
 	await _check_gpu_cpu_parity()
 	await _render_views(output_dir)
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("RESULT: %d failures" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -150,6 +147,13 @@ func _check_fft_parity(settings: WaveSettings, viewport: SubViewport, material: 
 		print("  info  %-9s |GPU - CPU| worst %s mean %s (largest value %s)" % [names[mode], String.num(worst, 6), String.num(mean, 6), String.num(largest, 4)])
 		_check(largest > 0.02, "FFT %s probe produced a real signal" % names[mode])
 		_check(mean < 0.002, "FFT %s: CPU copy follows the GPU (mean error below 0.002 units)" % names[mode])
+	var updates := waves.get_fft().update_count
+	RenderingServer.render_loop_enabled = false
+	waves.advance(0.2)
+	RenderingServer.render_loop_enabled = true
+	_check(waves.get_fft().update_count == updates and waves.simulation_time > 0.0, "hidden clock advances without an FFT dispatch")
+	waves.advance(0.2)
+	_check(waves.get_fft().update_count == updates + 1, "FFT resumes without replaying hidden updates")
 	waves.queue_free()
 
 

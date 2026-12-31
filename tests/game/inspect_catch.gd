@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Real-window check of the fishing: rod, line, hook, a fish swimming to the hook and being reeled in,
 ## and the fish on the boat's deck (NOT headless; ~40 s).
 ##
@@ -37,8 +37,6 @@ func _run() -> void:
 	if not output_dir.ends_with("/"):
 		output_dir += "/"
 
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
 	SettingsManager.set_value("debug", "overlay_visible", false)
 	SettingsManager.set_value("game", "hold", {})
 

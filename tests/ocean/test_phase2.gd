@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Headless logic tests for Phase 2 (ocean geometry and waves).
 ##
 ## Run from the project root:
@@ -27,10 +27,6 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
-
 	_test_resources()
 	_test_wave_math()
 	_test_surface_mesh()
@@ -38,7 +34,6 @@ func _run() -> void:
 	_test_watertight_and_seams()
 	await _test_scene_integration()
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("\nRESULT: %d checks, %d failures" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 

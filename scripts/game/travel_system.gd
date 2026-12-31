@@ -2,8 +2,6 @@ class_name TravelSystem
 extends Node
 ## Runs the boat's journey (BoatTravel) every frame, remembers where the boat is between sessions
 ## and tells the rest of the game when it sails and when it anchors.
-##
-## Update order: this node (priority 5) -> Boat (10) -> Seabed (12) -> fish (20).
 
 signal departed(destination: Vector2)
 signal arrived
@@ -24,7 +22,6 @@ var _retry_from_rest: bool = false
 
 func setup(settings: BoatSettings, map: SeabedMap = null) -> void:
 	_map = map
-	process_priority = 5
 	travel.configure(settings)
 	if map != null:
 		_navigator.setup(map, settings.arrival_radius * 2.0)

@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Headless logic tests for Phase 5 (marine life).
 ##
 ##   godot --headless --path . res://tests/fish/test_phase5.tscn
@@ -36,15 +36,10 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
-
 	_test_species()
 	_test_mesh()
 	await _test_scene()
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("\nRESULT: %d checks, %d failures" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -124,8 +119,6 @@ func _test_scene() -> void:
 	print("\n[scene integration and simulation]")
 	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	get_tree().root.add_child(main)
-	await get_tree().process_frame
-	await get_tree().process_frame
 
 	var ocean: OceanRoot = main.get_node("World/DioramaPivot/OceanRoot")
 	var pivot: Node3D = main.get_node("World/DioramaPivot")
@@ -134,9 +127,12 @@ func _test_scene() -> void:
 	var fish: FishManager = ocean.get_node("FishManager")
 	var camera: Camera3D = main.get_node("World/Camera3D")
 	var waves := ocean.get_wave_controller()
+	# Freeze before the first frame so startup time cannot change the 120 s replay.
 	waves.set_process(false)
 	fish.set_process(false)
 	(ocean.get_node("Boat") as Boat).set_process(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 	_check(fish.get_fish_count() == 34, "the scene spawns 34 fish (%d)" % fish.get_fish_count())
 	_check(fish.get_child_count() == fish.species.size() + fish.visitors.size(), "one MultiMesh per school and visitor species")
@@ -148,23 +144,26 @@ func _test_scene() -> void:
 
 	# --- long run at 30 FPS -----------------------------------------------------------
 	var passes := FishSimulation.new()
+	var habitat := FishHabitat.new(props.get_terrain_height)
+	passes.setup([], habitat, Callable(), 42)
 	passes.setup_visitors(fish.visitors, 1.0, Vector2(2, 2), 42)
-	passes._step_visitor(0.5)
+	passes.step(0.5)
 	_check(passes.visitor_index == -1, "wildlife waits before entering")
-	passes._step_visitor(0.5)
+	passes.step(0.5)
 	var first := passes.visitor_index
 	_check(first >= 0 and passes.visitor_scale > 0.0, "one visitor arrives")
 	var start := passes.visitor_position
-	passes.shift_scenery(Vector3(0.1, 0, 0))
+	habitat.reset(Vector2(-0.1, 0.0))
+	passes.step(0.0)
 	_check(passes.visitor_position.is_equal_approx(start + Vector3(0.1, 0, 0)), "visitors move with the scenery")
 	for tick: int in 160:
-		passes._step_visitor(0.1)
+		passes.step(0.1)
 		if passes.visitor_index < 0:
 			break
 	_check(passes.visitor_index == -1, "the visitor leaves the cube")
-	passes._step_visitor(1.0)
+	passes.step(1.0)
 	_check(passes.visitor_index == -1, "no visitor during cooldown")
-	passes._step_visitor(1.0)
+	passes.step(1.0)
 	_check(passes.visitor_index >= 0 and passes.visitor_index != first, "a different visitor arrives next")
 	var simulation := fish.get_simulation()
 	var step_time := 1.0 / 30.0
@@ -214,7 +213,7 @@ func _test_scene() -> void:
 				and position.y >= FishSimulation.BOUNDS_MIN.y and position.y <= FishSimulation.BOUNDS_MAX.y
 			var surface := OceanBounds.SURFACE_HEIGHT + waves.sample_height(xz)
 			below_surface = below_surface and position.y + sp.get_half_height() < surface
-			above_seabed = above_seabed and position.y - sp.get_half_height() > props.get_terrain_height(xz)
+			above_seabed = above_seabed and position.y - sp.get_half_height() > seabed.get_terrain_height(xz)
 			for obstacle: Vector4 in obstacles:
 				clear_of_obstacles = clear_of_obstacles and position.distance_to(Vector3(obstacle.x, obstacle.y, obstacle.z)) >= obstacle.w
 			speed_ok = speed_ok and simulation.velocities[i].length() <= sp.max_speed * 1.001
@@ -279,25 +278,24 @@ func _test_scene() -> void:
 
 	# --- determinism and frame-rate behavior ------------------------------------------
 	var species_list := _load_species()
-	var terrain := props.get_terrain_height
 	var surface_flat := func(_p: Vector2) -> float: return OceanBounds.SURFACE_HEIGHT
-	var run := func(seed_value: int, fps: int) -> FishSimulation:
+	var run := func(seed_value: int, fps: int, lower_bound: float = -INF) -> FishSimulation:
 		var sim := FishSimulation.new()
-		sim.setup(species_list, terrain, surface_flat, obstacles, interest, seed_value)
+		sim.setup(species_list, seabed.habitat, surface_flat, seed_value)
 		for _i: int in int(10.0 * fps):
-			sim.step(1.0 / float(fps))
+			sim.step(1.0 / float(fps), lower_bound)
 		return sim
 	var a: FishSimulation = run.call(1, 60)
-	var b: FishSimulation = run.call(1, 60)
+	var b: FishSimulation = run.call(1, 60, OceanBounds.SURFACE_HEIGHT)
 	var c: FishSimulation = run.call(2, 60)
-	_check(a.positions == b.positions, "same seed, same result (deterministic)")
+	_check(a.positions == b.positions and a.velocities == b.velocities, "same seed, same motion with or without the surface bound")
 	_check(a.positions != c.positions, "different seed, different result")
 	var contained := true
 	for fps: int in [15, 60]:
 		var sim: FishSimulation = run.call(3, fps)
 		for i: int in sim.count:
 			var p := sim.positions[i]
-			contained = contained and p.y < OceanBounds.SURFACE_HEIGHT and p.y > UnderwaterTestProps.TERRAIN_HEIGHT and absf(p.x) <= 1.8 and absf(p.z) <= 1.8
+			contained = contained and p.y < OceanBounds.SURFACE_HEIGHT and p.y > seabed.get_terrain_height(Vector2(p.x, p.z)) and absf(p.x) <= 1.8 and absf(p.z) <= 1.8
 		contained = contained and sim.hard_corrections == 0
 	_check(contained, "15 and 60 FPS both stay contained with no hard corrections")
 	var hidden: FishSimulation = run.call(4, 5)

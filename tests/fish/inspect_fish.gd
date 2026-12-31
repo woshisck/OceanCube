@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Real-window checks for Phase 5 (NOT headless; opens a window ~40 s).
 ##
 ##   godot --path . res://tests/fish/inspect_fish.tscn -- --out=C:/some/dir
@@ -34,8 +34,6 @@ func _run() -> void:
 	if not output_dir.ends_with("/"):
 		output_dir += "/"
 
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
 	SettingsManager.set_value("debug", "overlay_visible", false)
 
 	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
@@ -192,7 +190,6 @@ func _run() -> void:
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 	])
 	main.queue_free()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("RESULT: %d failures" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 

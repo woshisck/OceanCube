@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Headless tests for the day/night cycle: the pure model, clock/time-zone conversion, and the wiring
 ## into OceanRoot and the main scene. Shader output is NOT covered (headless draws nothing); check
 ## it in a real window with the DaylightSystem hour override.

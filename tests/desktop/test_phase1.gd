@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Headless logic tests for Phase 0/1.
 ##
 ## Run from the project root:
@@ -7,8 +7,6 @@ extends Node
 ## Exit code 0 = all checks passed. These cover logic only. The headless display
 ## server has no real window, so transparency, native passthrough, dragging and
 ## topmost behavior must be verified manually (see docs/TEST_PLAN.md).
-
-const TEST_SETTINGS_PATH := "user://test_settings.cfg"
 
 var _checks: int = 0
 var _failures: int = 0
@@ -30,10 +28,7 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
-	SettingsManager.settings_path = TEST_SETTINGS_PATH
-	SettingsManager.reload()
-
+	_check(preload("res://tests/architecture/check_boundaries.gd").new().check(), "production scripts and test scenes respect architecture boundaries")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	get_tree().root.add_child(_main)
 	await get_tree().process_frame
@@ -54,7 +49,6 @@ func _run() -> void:
 	_test_popup_placement()
 	_test_settings_roundtrip()
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
 	RenderingServer.render_loop_enabled = true
 	print("\nRESULT: %d checks, %d failures" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -498,4 +492,4 @@ func _test_settings_roundtrip() -> void:
 	_check(SettingsManager.get_value("test", "flag", false) == true, "bool round-trips")
 	_check(is_equal_approx(SettingsManager.get_value("test", "zoom", 0.0), 6.25), "float round-trips")
 	_check(SettingsManager.get_value("test", "missing", 42) == 42, "missing keys fall back to the default")
-	_check(FileAccess.file_exists(TEST_SETTINGS_PATH), "settings file exists on disk")
+	_check(FileAccess.file_exists(SettingsManager.settings_path), "settings file exists on disk")

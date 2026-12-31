@@ -113,9 +113,9 @@ var _decision_cursor: int = 0
 var _terrain_height: Callable
 ## Callable(Vector2) -> float : ABSOLUTE ocean-local Y of the animated water top.
 var _surface_height: Callable
-## Spheres as Vector4(x, y, z, radius).
-var _obstacles: Array[Vector4] = []
-# The same spheres as flat arrays: the per-frame loops below are the hottest code in the project.
+var _habitat: FishHabitat
+var _minimum_surface_y := -INF
+var _last_center: Vector2
 var _obstacle_centers := PackedVector3Array()
 var _obstacle_radii := PackedFloat32Array()
 var _interest: Array[Vector4] = []
@@ -180,49 +180,35 @@ func _step_visitor(delta: float) -> void:
 
 func setup(
 	species_list: Array[FishSpecies],
-	terrain_height: Callable,
+	habitat: FishHabitat,
 	surface_height: Callable,
-	obstacles: Array[Vector4],
-	points_of_interest: Array[Vector4],
 	random_seed: int,
 ) -> void:
 	species = species_list
-	_terrain_height = terrain_height
+	_habitat = habitat
+	_last_center = habitat.center
+	_terrain_height = habitat.terrain_height
 	_surface_height = surface_height
-	_obstacles = obstacles
-	for obstacle: Vector4 in obstacles:
-		_obstacle_centers.append(Vector3(obstacle.x, obstacle.y, obstacle.z))
-		_obstacle_radii.append(obstacle.w)
-	_interest = points_of_interest
+	_obstacle_centers = habitat.obstacle_centers
+	_obstacle_radii = habitat.obstacle_radii
+	_interest = habitat.points_of_interest
 	_rng.seed = random_seed
 	_spawn()
 
 
-## Replaces the obstacle spheres (a scrolling seabed moves them every frame). The arrays are kept as given.
-func set_obstacles(centers: PackedVector3Array, radii: PackedFloat32Array) -> void:
-	_obstacle_centers = centers
-	_obstacle_radii = radii
-
-
-func set_points_of_interest(points_of_interest: Array[Vector4]) -> void:
-	_interest = points_of_interest
-
-
-## The scenery moved by [param shift] (ocean-local) during the last [param delta] seconds. The water does not
-## move, the boat does: every swimming fish is carried along by the same amount, so fish and sea floor stay
-## together. Fish that are swimming to a spot near a rock keep their target on that rock. Call it every frame
-## (with a zero shift while the boat is at anchor).
-func shift_scenery(shift: Vector3, delta: float = 0.0) -> void:
-	if delta > 0.0:
-		_flow = Vector2(shift.x, shift.z) / delta
-	if shift == Vector3.ZERO:
+## Each school tracks its own previous center. A restored position is the spawn origin.
+func _follow_scenery(delta: float) -> void:
+	var shift := _last_center - _habitat.center
+	_last_center = _habitat.center
+	_flow = shift / delta if delta > 0.0 else Vector2.ZERO
+	if shift == Vector2.ZERO:
 		return
-	var carry := Vector3(shift.x, 0.0, shift.z)
+	var carry := Vector3(shift.x, 0.0, shift.y)
 	if visitor_index >= 0:
 		visitor_position += carry
 	for i: int in count:
 		if states[i] == State.INVESTIGATE:
-			targets[i] += shift
+			targets[i] += carry
 		if alive[i] == SWIMMING and states[i] != State.BITING:
 			positions[i] += carry
 
@@ -235,8 +221,11 @@ func get_species_range(species_index: int) -> Vector2i:
 	return Vector2i(first, species[species_index].count)
 
 
-func step(delta: float) -> void:
+## A guaranteed surface bound applies only to this step. Unknown surfaces always sample.
+func step(delta: float, minimum_surface_y: float = -INF) -> void:
+	_minimum_surface_y = minimum_surface_y
 	var dt := minf(delta, MAX_STEP)
+	_follow_scenery(delta)
 	_step_visitor(delta)
 	_update_walls(dt)
 	_decision_credit += float(count) * TICK_RATE * dt
@@ -253,9 +242,17 @@ func step(delta: float) -> void:
 
 ## Lowest and highest allowed Y for fish [param index] at its current XZ.
 func get_vertical_limits(index: int, xz: Vector2) -> Vector2:
+	return _vertical_limits(index, xz, INF)
+
+
+## Steering only needs the exact ceiling when it can exert a force.
+func _vertical_limits(index: int, xz: Vector2, steering_y: float) -> Vector2:
 	var half_height := species[species_of[index]].get_half_height()
 	var clearance := species[species_of[index]].terrain_clearance
 	var floor_y := maxf(BOUNDS_MIN.y, _terrain_height.call(xz) + clearance + half_height)
+	var lowest := Vector2(floor_y, minf(BOUNDS_MAX.y, _minimum_surface_y - SURFACE_CLEARANCE - half_height))
+	if lowest.y - steering_y >= VERTICAL_MARGIN:
+		return lowest
 	var ceiling_y := minf(BOUNDS_MAX.y, _surface_height.call(xz) - SURFACE_CLEARANCE - half_height)
 	return Vector2(floor_y, ceiling_y)
 
@@ -676,8 +673,8 @@ func _boundary_force(i: int, position: Vector3, heading: Vector3, sp: FishSpecie
 	# Seabed and water top, with a lookahead so fish turn before a rising bottom reaches them.
 	var here := Vector2(position.x, position.z)
 	var ahead := here + Vector2(heading.x, heading.z) * 0.4
-	var limits_here := get_vertical_limits(i, here)
-	var limits_ahead := get_vertical_limits(i, ahead)
+	var limits_here := _vertical_limits(i, here, position.y)
+	var limits_ahead := _vertical_limits(i, ahead, position.y)
 	# Turn across steep contours before a rising reef closes the water column.
 	if maxf(limits_here.x, limits_ahead.x) > position.y - 0.55:
 		var probe := here.lerp(ahead, 0.5)
@@ -868,7 +865,10 @@ func _enforce_hard_limits(i: int, point: Vector3) -> Vector3:
 	var half_height := sp.get_half_height()
 	var xz := Vector2(corrected.x, corrected.z)
 	var floor_y: float = _terrain_height.call(xz) + HARD_FLOOR_CLEARANCE + half_height
-	var ceiling_y: float = _surface_height.call(xz) - HARD_SURFACE_CLEARANCE - half_height
+	var ceiling_y := _minimum_surface_y - HARD_SURFACE_CLEARANCE - half_height
+	# A rising floor can push even a deep fish up to the surface.
+	if maxf(corrected.y, floor_y) > ceiling_y:
+		ceiling_y = _surface_height.call(xz) - HARD_SURFACE_CLEARANCE - half_height
 	# A sliding cliff can close the water column at a wall. Re-enter from open water.
 	if floor_y > minf(BOUNDS_MAX.y, ceiling_y):
 		_respawn_fish(i)

@@ -12,9 +12,11 @@ Legend: **PASS** = executed and verified. **PARTIAL** = part verified, part need
 
     godot --headless --path . res://tests/desktop/test_phase1.tscn
 
-Exit code 0 = pass. Last run: **72 checks, 0 failures** (the cube checks were removed in Phase 2; a few checks are
-skipped because the headless display server cannot report native window state; they are
-covered by 1.2).
+Exit code 0 means all checks passed. Phase 1 scans production scripts for misplaced frame ordering,
+global render settings, desktop dependencies on game types and scene or clock access in simulation code.
+It also checks that test roots extend `res://tests/isolated_scene.gd` so each process gets temporary
+settings. Only the explicit `--persist=write` and `--persist=read` window checks share `user://inspect_window_layout.cfg`.
+Failures identify the file and a fix. Native window behavior is covered by 1.2.
 
 Covers: scene wiring, cube mesh (24 vertices, 12 triangles, six colors, clockwise
 winding), rotation direction, 360 degree and past-90 degree rotation (no clamp, no
@@ -233,14 +235,15 @@ for the rod and line over 24 orientations.
     godot --path . res://tests/world/inspect_seabed.tscn -- --out=C:/some/dir   (real window, ~40 s)
     godot --path . res://tests/world/inspect_chart.tscn -- --out=C:/some/dir    (real window, ~25 s)
 
-Headless suite, last run **40 checks, 0 failures**: the map is deterministic per seed, stays in its height band, has relief, repeats every
+The headless suite checks that the map is deterministic per seed, stays in its height band, has relief, repeats every
 period and has no seam; CPU sampling matches the GPU texel; props never overlap, stand on the ground and inside their band; the
 visibility query is the same one period further. Boat travel: no destination = no movement; one arrival; anchors within the arrival
 radius; top speed never exceeded; the scenery slides south when sailing north; the bow never turns faster than the turn rate and the
 boat hardly moves while pointing away; 15 / 30 / 60 / 144 FPS end within 0.003 units of each other; cancelling brakes to a stop. In the
 scene: the seabed is a child of the ocean, the old props are hidden, no obstacle sphere pokes out of a wall at 200 random places, the
-world a whole number of periods away looks identical, the scenery shift bookkeeping, a 120 s journey with the fish (0 hard
-corrections, fish stay in the water and above the seabed), the position is saved.
+world a whole number of periods away looks identical, and fish stay above the seabed on a 120 s journey. Two schools
+advance at different times and follow the same movement exactly once. Restoring a saved location must leave new fish
+near their spawn points, and the reef must follow the boat within the same frame when travel resumes.
 
 Real window (RTX 3080): at anchor two frames a second apart are identical (mean difference 0.0000, waves/fish/boat frozen), while sailing
 they differ (0.002), they are identical again after anchoring; 12 views (3 orientations x 4 places) show **no visible pixel outside the
@@ -336,6 +339,39 @@ Phase 1 is **not complete** until these are checked by a person, ideally on an
 12. Wireframe view is for debug builds only (needs `set_debug_generate_wireframes`).
 13. Folders for later phases (`assets/`, `shaders/`, `resources/`, …) are intentionally not
     created yet; the git repository is not initialised.
+
+## Fish CPU comparison and hidden-window GPU work
+
+Run in a separate window with the GPU ocean active. Set `SKILL` to the absolute
+path of a game-performance-optimization checkout containing `godot_probe.gd`.
+Use a fresh output filename and keep the window focused for the capture.
+
+```sh
+godot --headless --path . --import
+godot --path . --script "$SKILL/scripts/godot_probe.gd" -- \
+  --probe-scene=res://tests/performance/profile_fish.tscn --probe-focus \
+  --probe-frames=120 --probe-out="$PWD/fish-profile.json"
+python3 "$SKILL/scripts/summarize_frame_probe.py" fish-profile.json --warmup 20 --require-keep
+godot --path . res://tests/ocean/inspect_ocean_gpu.tscn
+```
+
+The optional scene runs two independent simulations alongside the normal game.
+Both receive the same seed, live waves and fixed 1/60 s step. The control always
+queries the surface. The candidate skips queries only where the lowest possible
+trough cannot affect steering or clamping. Each FFT phase alternates which copy
+runs first. A mismatch in positions, velocities, orientations, states or hard
+corrections invalidates the rest of the capture. Only the simulation step is timed.
+
+On an M5 Pro with Godot 4.7.1, Mobile and Metal, 100 focused pairs gave medians
+of 326 and 199 microseconds, with a paired median saving of 127 microseconds.
+The candidate was faster in 100 pairs. The scene adds both copies to each frame,
+so measure overall frame pacing separately in the normal game.
+
+With drawing disabled the clock still advances and the CPU uses the last FFT
+height field. The GPU check verifies that FFT submissions pause and resume.
+A local hidden-mode run observed zero dispatch batches over 12 ticks, down
+from 12, and normal updates after restoration. Windows D3D12, exported builds
+and battery life require separate measurements.
 
 ## FFT sea (ported from GodotOceanWaves)
 

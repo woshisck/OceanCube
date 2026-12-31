@@ -34,14 +34,15 @@ var _target := Vector3.ZERO
 var _initialized: bool = false
 
 
+func _ready() -> void:
+	if settings == null:
+		settings = load("res://resources/boat/default_boat.tres") as BoatSettings
+
+
 ## [param travel] gives the heading and the speed; without it the boat rides at anchor, bow to the north.
 func setup(ocean: OceanRoot, travel: TravelSystem = null) -> void:
 	_travel = travel
-	if settings == null:
-		settings = load("res://resources/boat/default_boat.tres") as BoatSettings
 	_waves = ocean.get_wave_controller()
-	# After WaveController (priority 0) advanced this frame's phases.
-	process_priority = 10
 
 	_hull = BoatModel.create_hull()
 	add_child(_hull)

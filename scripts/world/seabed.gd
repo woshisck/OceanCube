@@ -30,21 +30,14 @@ var _travel: TravelSystem
 var _terrain: MeshInstance3D
 var _terrain_material: ShaderMaterial
 var _kind_multimeshes: Array[MultiMesh] = []
-var _center := Vector2.ZERO
-var _moved: bool = false
-var _scenery_shift := Vector3.ZERO
 var _visible_index := PackedInt32Array()
 var _visible_local := PackedVector2Array()
 var _kind_heights := PackedFloat32Array()
 var _kind_radii := PackedFloat32Array()
 var _kind_counts := PackedInt32Array()
-var _obstacles: Array[Vector4] = []
-var _interest: Array[Vector4] = []
-var _obstacle_centers := PackedVector3Array()
-var _obstacle_radii := PackedFloat32Array()
 
 
-## Called by OceanRoot once its materials exist.
+## Build before restoring the journey so travel can use the map.
 func build(ocean: OceanRoot) -> void:
 	_ocean = ocean
 	if settings == null:
@@ -62,8 +55,7 @@ func build(ocean: OceanRoot) -> void:
 	for kind_index: int in settings.props.size():
 		_build_kind(kind_index)
 	_kind_counts.resize(settings.props.size())
-	process_priority = 12
-	_refresh()
+	_refresh(habitat.center)
 
 
 ## Follows [param travel]: the center is the boat's position, read every frame.
@@ -79,52 +71,19 @@ func _process(_delta: float) -> void:
 
 ## Puts the viewer (the middle of the cube) at [param world_position] in world space and redraws the scenery.
 func set_center(world_position: Vector2) -> void:
-	if map == null or world_position == _center:
-		return
-	var delta := world_position - _center
-	_center = world_position
-	# The scenery moves the opposite way.
-	_scenery_shift += Vector3(-delta.x, 0.0, -delta.y)
-	_moved = true
-	_refresh()
+	if map != null and world_position != habitat.center:
+		_refresh(world_position)
 
 
 func get_center() -> Vector2:
-	return _center
+	return habitat.center
 
 
 ## Seabed height (ocean-local Y) at an ocean-local XZ point.
 func get_terrain_height(point: Vector2) -> float:
 	if map == null:
 		return -2.0
-	return map.height_at(point + _center)
-
-
-func get_obstacles() -> Array[Vector4]:
-	return _obstacles
-
-
-func get_points_of_interest() -> Array[Vector4]:
-	return _interest
-
-
-func is_scrolling() -> bool:
-	return _moved
-
-
-func get_obstacle_centers() -> PackedVector3Array:
-	return _obstacle_centers
-
-
-func get_obstacle_radii() -> PackedFloat32Array:
-	return _obstacle_radii
-
-
-func consume_scenery_shift() -> Vector3:
-	var shift := _scenery_shift
-	_scenery_shift = Vector3.ZERO
-	_moved = false
-	return shift
+	return map.height_at(point + habitat.center)
 
 
 ## Number of prop instances currently drawn (all kinds).
@@ -190,17 +149,14 @@ func _build_kind(kind_index: int) -> void:
 
 
 ## Rewrites the floor offset, the prop instances and the fish queries for the current center.
-func _refresh() -> void:
+func _refresh(world_center: Vector2) -> void:
+	habitat.reset(world_center)
 	var period := settings.period
-	_terrain_material.set_shader_parameter("world_offset", Vector2(fposmod(_center.x, period), fposmod(_center.y, period)))
+	_terrain_material.set_shader_parameter("world_offset", Vector2(fposmod(world_center.x, period), fposmod(world_center.y, period)))
 
 	var half := OceanBounds.SIZE.x * 0.5
-	var visible_total := map.collect_visible(_center, half + COLLECT_MARGIN, _visible_index, _visible_local)
+	var visible_total := map.collect_visible(world_center, half + COLLECT_MARGIN, _visible_index, _visible_local)
 	_kind_counts.fill(0)
-	_obstacles.clear()
-	_interest.clear()
-	_obstacle_centers.clear()
-	_obstacle_radii.clear()
 
 	for n: int in visible_total:
 		var i := _visible_index[n]
@@ -247,12 +203,7 @@ func _refresh() -> void:
 		_kind_counts[kind_index] = slot + 1
 
 		if obstacle_radius > 0.0:
-			var sphere := Vector4(center.x, center.y, center.z, obstacle_radius * size)
-			_obstacles.append(sphere)
-			_obstacle_centers.append(center)
-			_obstacle_radii.append(sphere.w)
-			if kind.is_point_of_interest:
-				_interest.append(sphere)
+			habitat.add_obstacle(center, obstacle_radius * size, kind.is_point_of_interest)
 
 	for kind_index: int in _kind_multimeshes.size():
 		_kind_multimeshes[kind_index].visible_instance_count = _kind_counts[kind_index]

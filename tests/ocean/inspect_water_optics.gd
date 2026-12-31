@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Real-window checks for Phase 3 underwater rendering (NOT headless; opens a window ~30 s).
 ##
 ##   godot --path . res://tests/ocean/inspect_water_optics.tscn -- --out=C:/some/dir
@@ -41,15 +41,12 @@ func _run() -> void:
 	if not output_dir.ends_with("/"):
 		output_dir += "/"
 
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
 	SettingsManager.set_value("debug", "overlay_visible", false)
 
 	print("--- renderer: %s / %s ---" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_current_rendering_driver_name()])
 	await _check_optics_parity()
 	await _render_scene(output_dir)
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("RESULT: %d failures" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -166,6 +163,7 @@ func _render_scene(output_dir: String) -> void:
 	var travel: TravelSystem = main.get_node("GameSystem/TravelSystem")
 	var original_position := travel.travel.position
 	var seabed: Seabed = ocean.get_node("Seabed")
+	var fish: FishManager = ocean.get_node("FishManager")
 	var daylight: DaylightSystem = main.get_node("DaylightSystem")
 	var sheet_rows := ceili(float(views.size()) / COLUMNS)
 	var sheet := Image.create_empty(TILE * COLUMNS, TILE * sheet_rows, false, Image.FORMAT_RGBA8)
@@ -173,9 +171,10 @@ func _render_scene(output_dir: String) -> void:
 	var index := 0
 	for view: Dictionary in views:
 		if view["name"] == "Snell oblique":
+			# A temporary camera inspection, not a journey through the reef.
+			fish.set_process(false)
 			travel.travel.position = Vector2(8, 8)
 			seabed.set_center(travel.travel.position)
-			seabed.consume_scenery_shift()
 			daylight.set_hour_override(12.0)
 		rotation.set_orientation(view["q"])
 		ocean.set_debug_mode(view.get("debug", 0))
@@ -202,7 +201,7 @@ func _render_scene(output_dir: String) -> void:
 			_check(inner > outer * 1.15, "Snell window transmits more sky near its axis than beyond the critical angle")
 			travel.travel.position = original_position
 			seabed.set_center(original_position)
-			seabed.consume_scenery_shift()
+			fish.set_process(true)
 			daylight.set_hour_override(-1.0)
 		if view.has("full"):
 			frame.save_png(output_dir + str(view["full"]))
@@ -228,7 +227,6 @@ func _render_scene(output_dir: String) -> void:
 	# Freeze the animation so any failure reproduces exactly.
 	var waves := ocean.get_wave_controller()
 	var boat: Boat = ocean.get_node("Boat")
-	var fish: FishManager = ocean.get_node("FishManager")
 	waves.set_process(false)
 	boat.set_process(false)
 	fish.set_process(false)

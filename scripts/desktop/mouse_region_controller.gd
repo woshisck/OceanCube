@@ -43,8 +43,6 @@ var _last_viewport_size := Vector2.ZERO
 
 func _ready() -> void:
 	_window = get_window()
-	# Run after rotation/zoom/resize controllers so we see this frame's result.
-	process_priority = 100
 	for i: int in MARGIN_CIRCLE_SAMPLES:
 		var angle := TAU * float(i) / float(MARGIN_CIRCLE_SAMPLES)
 		_margin_circle.append(Vector2(cos(angle), sin(angle)))

@@ -52,16 +52,11 @@ var _daylight: DaylightModel.State
 
 
 func _ready() -> void:
-	# After RotationController (priority 0) has moved DioramaPivot this frame.
-	process_priority = 50
 	if configuration == null:
 		configuration = load(DEFAULT_CONFIGURATION) as OceanConfiguration
 	_shell_surface = _get_or_create_instance("ShellSurface")
 	_shell_walls = _get_or_create_instance("ShellWalls")
 	rebuild()
-	for child: Node in get_children():
-		if child.has_method("build"):
-			child.call("build", self)
 
 
 func _process(_delta: float) -> void:

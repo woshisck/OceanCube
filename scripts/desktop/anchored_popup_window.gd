@@ -78,8 +78,6 @@ func _init() -> void:
 	transient = true
 	unfocusable = true
 	visible = false
-	# After the controllers that move/resize the cube window this frame.
-	process_priority = 110
 
 
 func _ready() -> void:

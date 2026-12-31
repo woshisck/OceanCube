@@ -21,26 +21,16 @@ const DEFAULT_SEED := 20260101
 var _simulation: FishSimulation
 var _ocean: OceanRoot
 var _waves: WaveController
+var _habitat: FishHabitat
 var _multimeshes: Array[MultiMesh] = []
 var _selected: int = -1
-var _environment: SeaEnvironment
 
 
-func setup(ocean: OceanRoot, environment: SeaEnvironment) -> void:
+func setup(ocean: OceanRoot, habitat: FishHabitat) -> void:
 	_ocean = ocean
-	_environment = environment
 	_waves = ocean.get_wave_controller()
-	process_priority = 20
-
-	var surface_height := func(point: Vector2) -> float:
-		return OceanBounds.SURFACE_HEIGHT + _waves.sample_height_approximate(point)
-	_simulation = FishSimulation.new()
-	_simulation.setup(
-		species, environment.get_terrain_height, surface_height,
-		environment.get_obstacles(), environment.get_points_of_interest(), random_seed,
-	)
-
-	_simulation.setup_visitors(visitors, first_visit_seconds, visit_interval_seconds, random_seed)
+	_habitat = habitat
+	_simulation = create_simulation()
 	for child: Node in get_children():
 		child.queue_free()
 	_multimeshes.clear()
@@ -49,6 +39,18 @@ func setup(ocean: OceanRoot, environment: SeaEnvironment) -> void:
 	for visitor: FishSpecies in visitors:
 		_build_species_instance(visitor, true)
 	_upload()
+
+
+## Independent school with the same seed, habitat and waves as the live one.
+func create_simulation() -> FishSimulation:
+	var simulation := FishSimulation.new()
+	simulation.setup(species, _habitat, _surface_height, random_seed)
+	simulation.setup_visitors(visitors, first_visit_seconds, visit_interval_seconds, random_seed)
+	return simulation
+
+
+func _surface_height(point: Vector2) -> float:
+	return OceanBounds.SURFACE_HEIGHT + _waves.sample_height_approximate(point)
 
 
 ## The fish material of [param sp], registered with [param ocean] so it gets the water uniforms.
@@ -88,13 +90,7 @@ func get_selected_index() -> int:
 func advance(delta: float) -> void:
 	if _simulation == null:
 		return
-	if _environment != null:
-		if _environment.is_scrolling():
-			_simulation.set_obstacles(_environment.get_obstacle_centers(), _environment.get_obstacle_radii())
-			_simulation.set_points_of_interest(_environment.get_points_of_interest())
-		# Every frame, also with a zero shift: that is how the simulation learns the boat has stopped.
-		_simulation.shift_scenery(_environment.consume_scenery_shift(), delta)
-	_simulation.step(delta)
+	_simulation.step(delta, _waves.minimum_surface_y())
 	# A fish that is caught or being pulled in cannot stay selected.
 	if _selected >= 0 and _simulation.alive[_selected] != FishSimulation.SWIMMING:
 		_set_selected(-1)

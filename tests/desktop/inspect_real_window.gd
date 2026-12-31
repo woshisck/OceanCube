@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Real-window inspection (NOT headless). Boots the main scene in a genuine
 ## native window, reports the flags the OS window actually has, and saves the
 ## rendered viewport (with alpha) to a PNG.
@@ -24,6 +24,11 @@ func _run() -> void:
 			output_path = argument.trim_prefix("--out=")
 		elif argument.begins_with("--persist="):
 			persist_mode = argument.trim_prefix("--persist=")
+
+	# Only the explicit two-process layout check needs a shared file.
+	if persist_mode in ["write", "read"]:
+		SettingsManager.settings_path = "user://inspect_window_layout.cfg"
+		SettingsManager.reload()
 
 	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	get_tree().root.add_child(main)

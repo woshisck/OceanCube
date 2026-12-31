@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Real-window checks for the seabed (NOT headless; opens a window ~30 s).
 ##
 ##   godot --path . res://tests/world/inspect_seabed.tscn -- --out=C:/some/dir
@@ -29,8 +29,6 @@ func _run() -> void:
 	if not output_dir.ends_with("/"):
 		output_dir += "/"
 
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
 	SettingsManager.set_value("game", "travel", {})
 	SettingsManager.set_value("debug", "overlay_visible", false)
 
@@ -126,7 +124,6 @@ func _run() -> void:
 
 	main.queue_free()
 	await get_tree().process_frame
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("\nRESULT: %d failures" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 

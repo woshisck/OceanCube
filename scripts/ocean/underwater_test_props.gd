@@ -11,8 +11,9 @@ const SAND_COLOR := Color("e8d49a")
 const TERRAIN_HEIGHT := -1.68
 
 
-## Called by OceanRoot once its materials exist.
+## Build once the ocean materials exist.
 func build(ocean: OceanRoot) -> void:
+	habitat.reset(Vector2.ZERO)
 	for child: Node in get_children():
 		child.queue_free()
 
@@ -41,34 +42,6 @@ func get_terrain_height(_point: Vector2) -> float:
 	return TERRAIN_HEIGHT
 
 
-## Everything fish must swim around, as bounding spheres Vector4(x, y, z, radius) in ocean space.
-## The sand slab is terrain, not an obstacle.
-func get_obstacles() -> Array[Vector4]:
-	var obstacles: Array[Vector4] = []
-	for child: Node in get_children():
-		var instance := child as MeshInstance3D
-		if instance == null or instance.name == &"Sand":
-			continue
-		var center := instance.transform * instance.get_aabb().get_center()
-		obstacles.append(Vector4(center.x, center.y, center.z, instance.get_aabb().size.length() * 0.5))
-	return obstacles
-
-
-## Spots a curious fish may visit (rocks and coral), same format as get_obstacles().
-func get_points_of_interest() -> Array[Vector4]:
-	var spots: Array[Vector4] = []
-	var all := get_obstacles()
-	var index := 0
-	for child: Node in get_children():
-		var instance := child as MeshInstance3D
-		if instance == null or instance.name == &"Sand":
-			continue
-		if String(instance.name).begins_with("Coral") or instance.name == &"Rock":
-			spots.append(all[index])
-		index += 1
-	return spots
-
-
 func _add(
 	ocean: OceanRoot,
 	mesh: Mesh,
@@ -84,6 +57,10 @@ func _add(
 	instance.rotation = euler
 	instance.material_override = ocean.make_underwater_material(color)
 	add_child(instance)
+	if node_name != "Sand":
+		var bounds := instance.get_aabb()
+		habitat.add_obstacle(instance.transform * bounds.get_center(), bounds.size.length() * 0.5,
+			node_name.begins_with("Coral") or node_name == "Rock")
 
 
 func _sphere(radius: float) -> SphereMesh:

@@ -116,7 +116,7 @@ and a margin), rebuilt only when rotation, zoom, window size or registered regio
 | `project.godot` | Transparent borderless 600x600 window, per-pixel transparency, 30 FPS cap, clear colour alpha 0, MSAA 2x, autoloads, untyped-declaration warnings |
 | `scenes/main/main.tscn` | Main scene (hierarchy follows design doc 7.2 / 01 doc 1.5) |
 | `scenes/ui/context_menu.tscn`, `debug_overlay.tscn` | Interface scenes |
-| `scripts/core/main.gd` | Composition root |
+| `scripts/core/main.gd` | Wires the world and interface and sets frame order in `_configure_process_order()` |
 | `scripts/core/event_bus.gd` | Cross-system signals |
 | `scripts/core/camera_zoom.gd` | Perspective camera zoom: "view size" = visible height at the cube center; zooming dollies the camera (fixed 42 degree FOV) |
 | `scripts/core/ocean_bounds.gd` | Ocean-local dimensions and AABB (single source of truth) |
@@ -153,7 +153,7 @@ and a margin), rebuilt only when rotation, zoom, window size or registered regio
 | `resources/fish/*.tres` | Nine catchable species and three occasional visitors |
 | `scripts/ocean/underwater_test_props.gd` | Placeholder spheres / fish / coral / rock / sand + a depth ladder |
 | `resources/ocean/caustics_noise.tres` | Seamless cellular noise used as the caustic pattern |
-| `tests/desktop/test_phase1.gd/.tscn` | Headless Phase 1 logic suite (83 checks) |
+| `tests/desktop/test_phase1.gd/.tscn`, `tests/architecture/check_boundaries.gd` | Phase 1 logic and source dependency checks |
 | `tests/ocean/test_phase2.gd/.tscn` | Headless Phase 2 suite (46 checks: waves, meshes, watertightness, wiring) |
 | `tests/ocean/test_phase3.gd/.tscn` | Headless Phase 3 suite (45 checks: config, includes, material wiring, `world_to_ocean`, caustic clock, props, debug cycle) |
 | `tests/ocean/test_phase4.gd/.tscn` | Headless Phase 4 suite (31 checks: solver, boat at the center at every heading, wake, ride quality, frame-rate independence, rotation) |
@@ -164,12 +164,12 @@ and a margin), rebuilt only when rotation, zoom, window size or registered regio
 | `scripts/ui/boat_ui_style.gd`, `boat_ui_icons.gd`, `stat_bar.gd`, `boat_preview.gd`, `fish_icon.gd` | Panel building blocks: colors/fonts/icons, progress bars, 3D boat picture, fish picture |
 | `assets/ui/boat/` | Barlow Condensed and Roboto Condensed fonts (OFL), credits in its README |
 | `scripts/desktop/anchored_popup_window.gd`, `popup_placement.gd` | A separate native transparent desktop window, placed beside the cube the first time and then an independent widget that keeps the position the user dragged it to (left, flips right, above the taskbar, follows the cube); pure placement maths |
-| `scripts/world/seabed_map.gd`, `seabed.gd`, `seabed_mesh_builder.gd`, `seabed_settings.gd`, `seabed_prop_kind.gd`, `sea_environment.gd` | Procedural reef: tileable height map + props (pure data), the node that scrolls it past the boat, the fish's view of it |
+| `scripts/world/seabed_map.gd`, `seabed.gd`, `seabed_mesh_builder.gd`, `seabed_settings.gd`, `seabed_prop_kind.gd`, `sea_environment.gd`, `fish_habitat.gd` | The moving reef shares its world position, terrain sampler and local obstacles with each school |
 | `shaders/world/seabed.gdshader`, `seabed_prop.gdshader` | The floor lifted from the height map, rocks / coral / kelp (MultiMesh) |
 | `scripts/game/boat_travel.gd`, `travel_system.gd` | The boat's journey: slow turns, speed, destination, arrival (pure) and the node that runs and saves it |
 | `scripts/ui/sea_chart.gd`, `sea_chart_panel.gd`, `scenes/ui/sea_chart_panel.tscn` | Live seabed chart with depth below mean sea level in ocean units (u). Dark blue marks deep water. Hover on the large chart to check a destination. Sizes: small in the boat panel, big in its own popup (click = destination, right click = anchor) |
 | `resources/world/default_seabed.tres` | Seed, period, relief and the four reef prop kinds. Basin Depth lowers terrain in deep water (default 1.25 ocean units, 0 for continuous reef). Sail to (8, 8) on the default map to see open water. |
-| `tests/world/test_seabed.gd/.tscn`, `inspect_seabed`, `inspect_chart` | Headless seabed + travel suite (67 checks); real-window reef views and chart widget checks |
+| `tests/world/test_seabed.gd/.tscn`, `inspect_seabed`, `inspect_chart` | Seabed, travel, save restoration and independent schools, plus real-window reef and chart checks |
 | `resources/game/default_fishing.tres` | Catch interval and respawn delay |
 | `tests/game/test_fishing.gd/.tscn` | Headless fishing suite (98 checks: hook, bite, reel, respawn from the edge, hold, deck slots, panel, saving) |
 | `tests/fish/test_phase5.gd/.tscn` | Headless Phase 5 suite (92 checks covering species, mesh, 120 s simulation invariants, determinism, selection) |

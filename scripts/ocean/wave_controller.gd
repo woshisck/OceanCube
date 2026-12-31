@@ -16,6 +16,7 @@ var simulation_time: float = 0.0
 
 var _settings: WaveSettings
 var _shape := PackedVector4Array()
+var _max_swell := 0.0
 var _phases := PackedFloat32Array()
 var _count: int = 0
 var _chop := Vector3.ZERO
@@ -33,6 +34,9 @@ const CAUSTIC_TIME_PERIOD := 1000.0
 func set_wave_settings(settings: WaveSettings) -> void:
 	_settings = settings
 	_shape = settings.pack_shape()
+	_max_swell = 0.0
+	for wave: Vector4 in _shape:
+		_max_swell += absf(wave.z)
 	_count = settings.get_layer_count()
 	_chop = settings.pack_chop()
 	_phases = settings.compute_phases(simulation_time)
@@ -147,6 +151,12 @@ func sample_height_approximate(point: Vector2) -> float:
 	return WaveSampler.evaluate(_shape, _phases, _count, point).x
 
 
+## Conservative trough of the active sampler, including float32 rounding.
+func minimum_surface_y() -> float:
+	var amplitude := _fft.height_field.height_limit if _fft != null else _max_swell
+	return OceanBounds.SURFACE_HEIGHT - amplitude - 0.000001
+
+
 func sample_normal(point: Vector2) -> Vector3:
 	if _fft != null:
 		var slope := sample(point)
@@ -160,8 +170,10 @@ func advance(delta: float) -> void:
 		return
 	simulation_time += delta * time_scale
 	_phases = _settings.compute_phases(simulation_time)
+	# Hidden windows still tick. Keep the clock running and use the last height
+	# field until rendering resumes, without submitting invisible FFT work.
 	var caustic_time := get_caustic_time()
-	if _fft != null:
+	if _fft != null and RenderingServer.render_loop_enabled:
 		_fft.update(caustic_time, delta * time_scale)
 	for material: ShaderMaterial in _materials:
 		material.set_shader_parameter("wave_phase", _phases)

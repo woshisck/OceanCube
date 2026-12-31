@@ -35,7 +35,6 @@ func setup(ocean: OceanRoot, key_light: DirectionalLight3D = null, environment: 
 		_key_energy = _key_light.light_energy
 	if _environment != null:
 		_ambient_energy = _environment.ambient_light_energy
-	process_priority = 40
 	refresh()
 
 

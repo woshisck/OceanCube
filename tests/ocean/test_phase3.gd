@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Headless logic tests for Phase 3 (underwater rendering): configuration, material wiring,
 ## ocean-space transform updates, caustic clock, debug modes, props placement, and a CPU
 ## model of the optics math. Shader compilation and GPU output are NOT covered here; the
@@ -24,16 +24,11 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
-
 	_test_configuration()
 	_test_includes()
 	_test_surface_mask()
 	await _test_scene()
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("\nRESULT: %d checks, %d failures" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 

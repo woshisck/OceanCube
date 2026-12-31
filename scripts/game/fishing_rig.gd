@@ -24,8 +24,6 @@ func setup(ocean: OceanRoot, boat: Boat, fishing: FishingSystem) -> void:
 	_boat = boat
 	_fishing = fishing
 	_waves = ocean.get_wave_controller()
-	# After the boat (10) and the fishing (30) moved this frame.
-	process_priority = 40
 
 	var line_mesh := CylinderMesh.new()
 	line_mesh.top_radius = LINE_RADIUS

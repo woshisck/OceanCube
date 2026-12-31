@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/isolated_scene.gd"
 ## Headless logic tests for the procedural seabed and the boat's journey.
 ##
 ##   godot --headless --path . res://tests/world/test_seabed.tscn
@@ -24,18 +24,40 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
-	SettingsManager.settings_path = "user://test_settings.cfg"
-	SettingsManager.reload()
-
 	_test_map()
 	_test_travel()
 	await _test_scene()
-	SettingsManager.flush()
+	await _test_restored_center()
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
 	print("\nRESULT: %d checks, %d failures" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
+
+
+func _test_restored_center() -> void:
+	# A whole map period has the same reef as the origin, but a large saved offset.
+	var saved := Vector2(_load_settings().period, 0.0)
+	SettingsManager.set_value("game", "travel", {"position": saved})
+	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(main)
+	var ocean: OceanRoot = main.get_node("World/DioramaPivot/OceanRoot")
+	var seabed: Seabed = ocean.get_node("Seabed")
+	var fish: FishManager = ocean.get_node("FishManager")
+	var simulation := fish.get_simulation()
+	var spawned := simulation.positions.duplicate()
+	fish.advance(1.0 / 60.0)
+	var furthest := 0.0
+	for i: int in simulation.count:
+		furthest = maxf(furthest, spawned[i].distance_to(simulation.positions[i]))
+	_check(seabed.get_center() == saved and furthest < 0.1 and simulation.recycled_count == 0,
+		"restoring the boat does not sweep newly spawned fish across the cube (max step %.4f)" % furthest)
+	var travel: TravelSystem = main.get_node("GameSystem/TravelSystem")
+	travel.go_to(saved + Vector2(0.0, -2.0))
+	for frame: int in 4:
+		await get_tree().process_frame
+	_check(travel.get_position() != saved and seabed.get_center() == travel.get_position(),
+		"the seabed follows travel in the same live frame after restoring a save")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func _load_settings() -> SeabedSettings:
@@ -253,43 +275,56 @@ func _test_scene() -> void:
 		_check(absf(bounds.get_center().y) < 0.001 and bounds.size.y > 0.0, kind.display_name + " is centered on its placement pivot")
 
 	# Props never leave the cube, wherever the boat is.
-	var first_obstacles := seabed.get_obstacles().duplicate()
+	var first_obstacles := seabed.get_obstacles()
+	var centers := seabed.habitat.obstacle_centers
+	var radii := seabed.habitat.obstacle_radii
 	var first_height := seabed.get_terrain_height(Vector2(0.4, -0.2))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	var worst_overshoot := -INF
 	var strange := false
+	var live_obstacles := true
 	for _i: int in 200:
 		seabed.set_center(Vector2(rng.randf_range(-500.0, 500.0), rng.randf_range(-500.0, 500.0)))
+		live_obstacles = live_obstacles and centers == seabed.habitat.obstacle_centers and radii == seabed.habitat.obstacle_radii
 		for sphere: Vector4 in seabed.get_obstacles():
 			worst_overshoot = maxf(worst_overshoot, maxf(absf(sphere.x), absf(sphere.z)) + sphere.w - 2.0)
 			strange = strange or not is_finite(sphere.x + sphere.y + sphere.z + sphere.w) or sphere.y + sphere.w > OceanBounds.SURFACE_HEIGHT - 0.3
 	_check(worst_overshoot <= 0.001, "no obstacle sphere pokes out of a wall at 200 random places (worst %.4f)" % worst_overshoot)
 	_check(not strange, "obstacles are finite and stay clear of the water surface")
+	_check(live_obstacles, "schools retain live obstacle data when the reef moves")
 	var period := seabed.settings.period
 	seabed.set_center(Vector2(period * 5.0, -period * 3.0))
-	var same := seabed.get_obstacles().size() == first_obstacles.size() and absf(seabed.get_terrain_height(Vector2(0.4, -0.2)) - first_height) < 0.0001
-	for k: int in mini(first_obstacles.size(), seabed.get_obstacles().size()):
-		var a: Vector4 = first_obstacles[k]
-		same = same and true
+	var repeated := seabed.get_obstacles()
+	var same := repeated.size() == first_obstacles.size() and absf(seabed.get_terrain_height(Vector2(0.4, -0.2)) - first_height) < 0.0001
+	for a: Vector4 in first_obstacles:
 		var found := false
-		for b: Vector4 in seabed.get_obstacles():
+		for b: Vector4 in repeated:
 			if a.distance_to(b) < 0.001:
 				found = true
 		same = same and found
 	_check(same, "a whole number of periods away the scene looks the same (endless world)")
 
-	# Scenery shift bookkeeping.
+	# Two readers can advance independently without consuming each other's movement.
 	seabed.set_center(Vector2.ZERO)
-	seabed.consume_scenery_shift()
+	var readers: Array[FishSimulation] = [FishSimulation.new(), FishSimulation.new()]
+	for reader: FishSimulation in readers:
+		reader.setup([], seabed.habitat, Callable(), 1)
+		reader.setup_visitors(fish.visitors, 0.0, Vector2.ONE, 1)
+		reader.step(0.0)
+	var start := readers[0].visitor_position
 	seabed.set_center(Vector2(0.0, -0.5))
+	readers[0].step(0.0)
 	seabed.set_center(Vector2(0.3, -0.5))
-	var shift := seabed.consume_scenery_shift()
-	_check(shift.is_equal_approx(Vector3(-0.3, 0.0, 0.5)) and not seabed.is_scrolling(), "the scenery shift accumulates and resets when read")
+	for i: int in readers.size():
+		var reader := readers[i]
+		reader.step(0.0)
+		reader.step(0.0)
+		_check(reader.visitor_index >= 0 and reader.visitor_position.is_equal_approx(start + Vector3(-0.3, 0.0, 0.5)),
+			"school %d follows the same net movement exactly once" % i)
 
 	# A real journey with fish: steering must cope with obstacles sliding by.
 	seabed.set_center(Vector2.ZERO)
-	seabed.consume_scenery_shift()
 	var simulation := fish.get_simulation()
 	simulation.hard_corrections = 0
 	travel.go_to(Vector2(30.0, -20.0))

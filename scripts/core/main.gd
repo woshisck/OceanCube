@@ -48,20 +48,30 @@ func _ready() -> void:
 	_rotation.setup(_pivot, _camera)
 	_restore_rotation()
 	_window_drag.setup(_window_controller)
-	# The reef replaces the placeholder props; the old node stays in the scene for the tests and shader checks.
+	_setup_world()
+	_setup_interface()
+	_configure_process_order()
+
+
+func _setup_world() -> void:
+	# Build both environments explicitly. Only the reef drives the live fish.
+	_props.build(_ocean_root)
 	_props.visible = false
-	_travel.setup(_boat.settings if _boat.settings != null else load("res://resources/boat/default_boat.tres") as BoatSettings, _seabed.map)
-	# Before the seabed / fish create their materials is not required: OceanRoot re-applies the state to late ones.
+	_seabed.build(_ocean_root)
+	_travel.setup(_boat.settings, _seabed.map)
 	_daylight.setup(_ocean_root, _key_light, _world_environment.environment)
 	_daylight.set_enabled(SettingsManager.get_value("daylight", "enabled", _daylight.is_enabled()))
 	_seabed.setup(_travel)
 	_boat.setup(_ocean_root, _travel)
 	_daylight.state_changed.connect(_boat.update_lantern)
 	_boat.update_lantern(_daylight.get_state())
-	_fish.setup(_ocean_root, _seabed)
+	_fish.setup(_ocean_root, _seabed.habitat)
 	_fishing.setup(_fish, _boat)
 	_cargo.setup(_ocean_root, _boat, _fishing)
 	_rig.setup(_ocean_root, _boat, _fishing)
+
+
+func _setup_interface() -> void:
 	_mouse_region.setup(_camera, _ocean_root)
 	_boat_popup.setup(get_window(), _mouse_region.get_silhouette_bounds)
 	_boat_panel.setup(_boat, _fishing, _boat_popup, _seabed, _travel, _fish.get_simulation())
@@ -97,6 +107,16 @@ func _ready() -> void:
 
 	_debug_overlay.set_overlay_visible(SettingsManager.get_value("debug", "overlay_visible", false))
 	_mouse_region.rebuild_polygon()
+
+
+## Default-priority input and waves run first. Godot still owns pausing and frame delivery.
+func _configure_process_order() -> void:
+	var order: Array[Node] = [
+		_travel, _boat, _seabed, _fish, _fishing, _daylight, _rig,
+		_ocean_root, _mouse_region, _boat_popup, _chart_popup, _tuning_popup,
+	]
+	for i: int in order.size():
+		order[i].process_priority = i + 1
 
 
 func _on_performance_mode_changed(mode: PerformanceController.PerformanceMode) -> void:
